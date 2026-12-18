@@ -37,6 +37,15 @@ public class AuthController {
 		return R.ok(vo);
 	}
 
+	/** 短信验证码登录：验证码由阿里云号码认证服务校验，通过后签发 JWT */
+	@PostMapping("/login-sms")
+	public R<AuthDtos.UserVo> loginBySms(@Valid @RequestBody AuthDtos.SmsLoginReq req) {
+		log.info("短信登录请求: phone={}", AliyunSmsService.maskPhone(req.getPhone()));
+		AuthDtos.UserVo vo = authService.loginBySms(req);
+		log.info("短信登录成功: id={}, username={}, roleCode={}", vo.getId(), vo.getUsername(), vo.getRoleCode());
+		return R.ok(vo);
+	}
+
 	@PostMapping("/register")
 	public R<AuthDtos.UserVo> register(@Valid @RequestBody AuthDtos.RegisterReq req) {
 		log.info("注册请求: username={}, phone={}, realName={}, roleCode={}",
@@ -47,8 +56,9 @@ public class AuthController {
 	}
 
 	/**
-	 * 注册验证码：限流校验 → 生成安全验证码 → 发送短信 → 写入 Redis。
-	 * 验证码与手机号在日志中脱敏；未开启真实短信时仅占位记录，不产生扣费短信。
+	 * 注册验证码：限流校验 → 调用号码认证服务发送（验证码由阿里云生成并托管）。
+	 * 后端不生成、不存储验证码明文；手机号在日志中脱敏。
+	 * interval 参数已在阿里云侧限制发送频率，这里再叠一层 IP/手机号限流防刷。
 	 */
 	@PostMapping("/sms-code")
 	public R<Void> sendSmsCode(@Valid @RequestBody AuthDtos.SmsCodeReq req, HttpServletRequest request) {
@@ -60,11 +70,9 @@ public class AuthController {
 			return R.fail("操作太频繁，请稍后再试");
 		}
 
-		String code = aliyunSmsService.generateCode();
-		aliyunSmsService.sendVerificationCode(phone, code);
-		authRedisService.saveSmsCode(phone, code);
+		aliyunSmsService.sendVerificationCode(phone);
 
-		log.info("注册验证码已处理: phone={} ip={} captcha={} smsEnabled={}",
+		log.info("注册验证码发送请求已处理: phone={} ip={} captcha={} smsEnabled={}",
 				AliyunSmsService.maskPhone(phone), ip, authProperties.isCaptcha(),
 				aliyunSmsService.isEnabled());
 		return R.ok(null);

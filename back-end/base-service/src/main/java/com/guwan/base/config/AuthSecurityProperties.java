@@ -19,10 +19,7 @@ public class AuthSecurityProperties {
 	/** 登录用户资料缓存时长（分钟） */
 	private long userCacheMinutes = 30;
 
-	/** 注册验证码有效期（秒） */
-	private long smsCodeTtlSeconds = 300;
-
-	/** 是否开启注册验证码校验（占位阶段默认关闭） */
+	/** 是否开启注册验证码校验（号码认证服务就绪后开启，占位阶段默认关闭） */
 	private boolean captcha = false;
 
 	/** 是否启用 Token 会话校验，实现登出即时失效 */

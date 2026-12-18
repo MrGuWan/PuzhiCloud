@@ -60,11 +60,11 @@
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
 		</dependency>
-		<!-- 阿里云短信服务（注册验证码） -->
+		<!-- 阿里云号码认证服务（短信认证：验证码生成与校验由阿里云接管） -->
 		<dependency>
 			<groupId>com.aliyun</groupId>
-			<artifactId>dysmsapi20170525</artifactId>
-			<version>4.1.2</version>
+			<artifactId>dypnsapi20170525</artifactId>
+			<version>3.0.0</version>
 		</dependency>
 	</dependencies>
 

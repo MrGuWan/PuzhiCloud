@@ -44,6 +44,17 @@ public class DbUserDetailsService implements UserDetailsService {
 		return toLoginUser(user);
 	}
 
+	/** 按手机号精确加载登录用户（短信验证码登录用） */
+	public LoginUser loadByPhone(String phone) {
+		SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+				.eq(SysUser::getPhone, phone)
+				.last("limit 1"));
+		if (user == null) {
+			throw new UsernameNotFoundException("手机号未注册");
+		}
+		return toLoginUser(user);
+	}
+
 	public LoginUser loadByUserId(Long userId) {
 		SysUser user = sysUserMapper.selectById(userId);
 		if (user == null) {

@@ -1,7 +1,7 @@
 package com.guwan.base.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.guwan.base.config.AuthSecurityProperties;
 import java.time.Duration;
 import lombok.AllArgsConstructor;
@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
  *   <li>pzc:auth:lock:{account}      账号锁定标记</li>
  *   <li>pzc:auth:token:{jti}         有效 Token 会话</li>
  *   <li>pzc:auth:user:{account}      登录用户资料缓存</li>
- *   <li>pzc:auth:sms:{phone}         注册验证码</li>
  *   <li>pzc:auth:sms-send:{phone}    短信发送冷却（手机号维度）</li>
  *   <li>pzc:auth:sms-send:ip:{ip}    短信发送限流（IP 维度）</li>
  *   <li>pzc:auth:sms-verify:{phone}  验证码错误尝试次数</li>
@@ -128,7 +127,7 @@ public class AuthRedisService {
 				return null;
 			}
 			return objectMapper.readValue(json, CachedUser.class);
-		} catch (JsonProcessingException ex) {
+		} catch (JacksonException ex) {
 			log.warn("登录用户缓存反序列化失败，将回源数据库: {}", ex.getMessage());
 			return null;
 		} catch (Exception ex) {
@@ -156,40 +155,8 @@ public class AuthRedisService {
 		}
 	}
 
-	// ---------- 注册验证码 ----------
-
-	/** 保存验证码（占位：真实场景应在此调用短信服务） */
-	public void saveSmsCode(String phone, String code) {
-		try {
-			redisTemplate.opsForValue().set(smsKey(phone), code,
-					Duration.ofSeconds(properties.getSmsCodeTtlSeconds()));
-		} catch (Exception ex) {
-			log.debug("Redis 不可用，跳过验证码保存: {}", ex.getMessage());
-		}
-	}
-
-	/**
-	 * 校验并消费验证码（一次性）。
-	 * 安全优先：验证码依赖 Redis 存储，Redis 不可用时明确返回 false（拒绝），
-	 * 避免在 captcha 开启时因降级放行而绕过短信验证。
-	 */
-	public boolean verifySmsCode(String phone, String code) {
-		try {
-			String key = smsKey(phone);
-			String stored = redisTemplate.opsForValue().get(key);
-			if (stored == null || !stored.equals(code)) {
-				return false;
-			}
-			// 校验通过后立即删除，保证一次性使用（防重放）
-			redisTemplate.delete(key);
-			return true;
-		} catch (Exception ex) {
-			log.warn("Redis 不可用，验证码校验失败（安全拒绝）: {}", ex.getMessage());
-			return false;
-		}
-	}
-
 	// ---------- 短信发送限流（防刷 / 防轰炸）----------
+	// 注：验证码的生成、存储与校验已交由阿里云号码认证服务接管，本地不再存验证码明文。
 
 	/**
 	 * 短信发送限流：手机号冷却 + IP 维度每分钟上限，双维度都通过才放行。
@@ -287,8 +254,6 @@ public class AuthRedisService {
 	private String tokenKey(String jti) { return PREFIX + "token:" + jti; }
 
 	private String userKey(String account) { return PREFIX + "user:" + account; }
-
-	private String smsKey(String phone) { return PREFIX + "sms:" + phone; }
 
 	private String verifyFailKey(String phone) { return PREFIX + "sms-verify:" + phone; }
 

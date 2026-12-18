@@ -44,9 +44,7 @@ puzhi:
     login-lock-minutes: 15
     # 登录用户资料缓存时长（分钟）
     user-cache-minutes: 30
-    # 注册验证码有效期（秒）
-    sms-code-ttl-seconds: 300
-    # 验证码登录注册开关：短信服务就绪后置为 true 才会强制校验
+    # 注册验证码开关：号码认证服务就绪后置 true 才会强制校验（验证码由阿里云托管，无本地 TTL）
     captcha: false
     # 是否启用 Token 会话校验（登出即时失效）
     token-session: true
@@ -57,20 +55,20 @@ puzhi:
     verify-max-attempts: 5
     verify-lock-minutes: 15
 
-  # 阿里云短信服务（注册验证码）
-  # 安全：AccessKey 严禁写入配置文件明文，通过环境变量注入；占位值为空，未配置时不会真实发送短信
+  # 阿里云号码认证服务（短信认证：验证码生成与校验由阿里云接管，免自建验证码存储）
+  # 安全：AccessKey 严禁写入配置文件明文，通过环境变量注入；占位值为空时不会真实发送/校验
   sms:
-    # 是否真实发送短信：占位阶段 false（仅生成验证码写日志），接入后置 true
+    # 是否真实发送短信：占位阶段 false（不发送、不校验），接入后置 true
     enabled: ${SMS_ENABLED:false}
     access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
     access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
-    sign-name: ${ALIYUN_SMS_SIGN_NAME:埔芝云}
+    # 系统赠送的签名与模板（须配套使用），见号码认证服务控制台
+    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
     template-code: ${ALIYUN_SMS_TEMPLATE_CODE:}
     region-id: ${ALIYUN_SMS_REGION_ID:cn-hangzhou}
-    endpoint: dysmsapi.aliyuncs.com
+    endpoint: dypnsapi.aliyuncs.com
     connect-timeout: 3000
     read-timeout: 3000
-    # 短信模板变量名称（模板内容形如：您的验证码为 ${code}）
-    template-param-name: code
-    # 验证码明文写日志：仅占位联调可临时置 true，生产环境必须 false
-    dev-code-log: false
+    # 验证码有效期（分钟）与发送间隔（秒），交由阿里云接口控制
+    valid-time: 5
+    interval: 60

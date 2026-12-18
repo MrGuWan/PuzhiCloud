@@ -1,26 +1,32 @@
 package com.guwan.base.service;
 
-import com.aliyun.dysmsapi20170525.Client;
-import com.aliyun.dysmsapi20170525.models.SendSmsRequest;
-import com.aliyun.dysmsapi20170525.models.SendSmsResponse;
-import com.aliyun.dysmsapi20170525.models.SendSmsResponseBody;
+import com.aliyun.dypnsapi20170525.Client;
+import com.aliyun.dypnsapi20170525.models.CheckSmsVerifyCodeRequest;
+import com.aliyun.dypnsapi20170525.models.CheckSmsVerifyCodeResponse;
+import com.aliyun.dypnsapi20170525.models.CheckSmsVerifyCodeResponseBody;
+import com.aliyun.dypnsapi20170525.models.SendSmsVerifyCodeRequest;
+import com.aliyun.dypnsapi20170525.models.SendSmsVerifyCodeResponse;
+import com.aliyun.dypnsapi20170525.models.SendSmsVerifyCodeResponseBody;
 import com.aliyun.teaopenapi.models.Config;
 import com.guwan.base.config.AliyunSmsProperties;
 import com.guwan.common.exception.BizException;
-import java.security.SecureRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 阿里云短信服务：注册验证码发送。
+ * 阿里云号码认证服务（短信认证）适配层。
+ *
+ * <p>与自建验证码方案不同：验证码的生成、存储、有效期与校验全部由阿里云接管，
+ * 后端只负责发送与校验两个 API，本地不落地验证码明文，也不再依赖 Redis 存验证码。
+ * 这样免去了短信签名/模板的自行申请与验证码状态维护，接入成本更低。
  *
  * <p>安全设计：
  * <ul>
- *   <li>AccessKey 仅从环境变量注入，配置文件与日志均不出现明文密钥；</li>
- *   <li>验证码由 {@link SecureRandom} 生成，避免可预测的 Math.random；</li>
- *   <li>日志中手机号脱敏、验证码与密钥不落日志（dev-code-log 仅占位联调可临时开启）；</li>
- *   <li>启用真实发送时校验凭证完整性，缺失即明确失败，不做静默降级「假成功」。</li>
+ *   <li>AccessKey 仅由环境变量注入，日志不打印密钥；</li>
+ *   <li>日志手机号脱敏，且验证码明文从不进入日志；</li>
+ *   <li>SDK 异常只记录异常类型，不记录可能含敏感信息的 message/堆栈；</li>
+ *   <li>占位阶段（enabled=false）不发送、不校验，避免未配置时误扣费或误放行。</li>
  * </ul>
  */
 @Slf4j
@@ -28,73 +34,103 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AliyunSmsService {
 
-	private static final SecureRandom RANDOM = new SecureRandom();
+	private static final String API_OK = "OK";
+	private static final String VERIFY_PASS = "PASS";
 
 	private final AliyunSmsProperties properties;
 
 	private volatile Client client;
 
-	/** 是否开启真实短信发送 */
+	/** 是否开启真实短信发送/校验 */
 	public boolean isEnabled() {
 		return properties.isEnabled();
 	}
 
-	/** 密码学安全的 6 位数字验证码 */
-	public String generateCode() {
-		return String.format("%06d", RANDOM.nextInt(1_000_000));
-	}
-
 	/**
-	 * 发送注册验证码。
+	 * 发送注册验证码（验证码由阿里云生成并托管）。
 	 *
-	 * @throws BizException 配置缺失或发送失败（占位阶段不抛异常）
+	 * @throws BizException 配置缺失或发送失败（占位阶段静默跳过）
 	 */
-	public void sendVerificationCode(String phone, String code) {
+	public void sendVerificationCode(String phone) {
 		String masked = maskPhone(phone);
 
-		// 占位阶段：不调用阿里云、不产生扣费短信；按开关决定是否把验证码写入日志
 		if (!properties.isEnabled()) {
-			if (properties.isDevCodeLog()) {
-				log.warn("[占位短信] phone={} code={}（未真实发送，生产环境务必关闭 dev-code-log）", masked, code);
-			} else {
-				log.info("[占位短信] phone={} 验证码已生成，未真实发送（puzhi.sms.enabled=false）", masked);
-			}
+			log.info("[占位短信认证] phone={} 未真实发送（puzhi.sms.enabled=false）", masked);
 			return;
 		}
 
 		ensureConfigured();
 		try {
-			SendSmsRequest request = new SendSmsRequest()
-					.setPhoneNumbers(phone)
+			SendSmsVerifyCodeRequest request = new SendSmsVerifyCodeRequest()
+					.setPhoneNumber(phone)
 					.setSignName(properties.getSignName())
 					.setTemplateCode(properties.getTemplateCode())
-					.setTemplateParam(buildTemplateParam(code));
-			SendSmsResponse response = getClient().sendSms(request);
-			SendSmsResponseBody body = response.getBody();
-			if (body == null || !"OK".equalsIgnoreCase(body.getCode())) {
+					.setValidTime(properties.getValidTime())
+					.setInterval(properties.getInterval());
+			SendSmsVerifyCodeResponse response = getClient().sendSmsVerifyCode(request);
+			SendSmsVerifyCodeResponseBody body = response.getBody();
+			if (body == null || !API_OK.equalsIgnoreCase(body.getCode())) {
 				String errCode = body == null ? "null" : body.getCode();
 				String errMsg = body == null ? "空响应" : body.getMessage();
-				log.error("短信发送失败 phone={} errCode={} errMsg={} requestId={}",
-						masked, errCode, errMsg, body == null ? "" : body.getRequestId());
+				log.error("短信验证码发送失败 phone={} errCode={} errMsg={}", masked, errCode, errMsg);
 				throw new BizException("验证码发送失败，请稍后重试");
 			}
-			log.info("短信发送成功 phone={} bizId={} requestId={}", masked, body.getBizId(), body.getRequestId());
+			log.info("短信验证码发送成功 phone={} requestId={}", masked, body.getRequestId());
 		} catch (BizException e) {
 			throw e;
 		} catch (Exception e) {
-			// SDK 异常信息可能包含手机号明文与验证码，仅记录异常类型，不记录 message/堆栈
-			log.error("短信服务调用异常 phone={} type={}", masked, e.getClass().getSimpleName());
+			// SDK 异常信息可能包含手机号明文，仅记录异常类型
+			log.error("号码认证服务调用异常(发送) phone={} type={}", masked, e.getClass().getSimpleName());
 			throw new BizException("验证码发送失败，请稍后重试");
+		}
+	}
+
+	/**
+	 * 校验用户输入的验证码（交由阿里云校验）。
+	 *
+	 * @return true 表示校验通过（阿里云返回 PASS）
+	 */
+	public boolean checkVerificationCode(String phone, String code) {
+		String masked = maskPhone(phone);
+
+		// 占位阶段：服务未启用时不做校验；调用方 captcha 开关关闭时本方法不会被调用
+		if (!properties.isEnabled()) {
+			log.info("[占位短信认证] phone={} 跳过校验（puzhi.sms.enabled=false）", masked);
+			return false;
+		}
+		if (code == null || code.isBlank()) {
+			return false;
+		}
+
+		ensureConfigured();
+		try {
+			CheckSmsVerifyCodeRequest request = new CheckSmsVerifyCodeRequest()
+					.setPhoneNumber(phone)
+					.setVerifyCode(code);
+			CheckSmsVerifyCodeResponse response = getClient().checkSmsVerifyCode(request);
+			CheckSmsVerifyCodeResponseBody body = response.getBody();
+			if (body == null || !API_OK.equalsIgnoreCase(body.getCode())) {
+				log.warn("短信验证码校验接口失败 phone={} errCode={} errMsg={}", masked,
+						body == null ? "null" : body.getCode(), body == null ? "空响应" : body.getMessage());
+				return false;
+			}
+			CheckSmsVerifyCodeResponseBody.CheckSmsVerifyCodeResponseBodyModel model = body.getModel();
+			boolean pass = model != null && VERIFY_PASS.equalsIgnoreCase(model.getVerifyResult());
+			log.info("短信验证码校验结果 phone={} pass={}", masked, pass);
+			return pass;
+		} catch (Exception e) {
+			log.error("号码认证服务调用异常(校验) phone={} type={}", masked, e.getClass().getSimpleName());
+			return false;
 		}
 	}
 
 	/** 校验真实发送所需配置是否完整 */
 	private void ensureConfigured() {
 		if (isBlank(properties.getAccessKeyId()) || isBlank(properties.getAccessKeySecret())) {
-			throw new BizException("短信服务凭证未配置，请联系管理员");
+			throw new BizException("短信认证服务凭证未配置，请联系管理员");
 		}
 		if (isBlank(properties.getSignName()) || isBlank(properties.getTemplateCode())) {
-			throw new BizException("短信签名或模板未配置，请联系管理员");
+			throw new BizException("短信认证签名或模板未配置，请联系管理员");
 		}
 	}
 
@@ -118,10 +154,6 @@ public class AliyunSmsService {
 			}
 		}
 		return c;
-	}
-
-	private String buildTemplateParam(String code) {
-		return "{\"" + properties.getTemplateParamName() + "\":\"" + code + "\"}";
 	}
 
 	private static boolean isBlank(String s) {

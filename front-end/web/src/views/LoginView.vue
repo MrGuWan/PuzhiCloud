@@ -53,7 +53,12 @@
             <h2>欢迎回来</h2>
             <p class="form-tip">登录埔芝云，进入您的角色工作台</p>
 
-            <el-form ref="loginRef" :model="loginForm" :rules="loginRules" label-position="top" @submit.prevent="handleLogin">
+            <el-radio-group v-model="loginMode" class="login-mode" size="small">
+              <el-radio-button value="password">密码登录</el-radio-button>
+              <el-radio-button value="sms">短信登录</el-radio-button>
+            </el-radio-group>
+
+            <el-form v-if="loginMode === 'password'" ref="loginRef" :model="loginForm" :rules="loginRules" label-position="top" @submit.prevent="handleLogin">
               <el-form-item label="账号" prop="account">
                 <el-input
                   v-model="loginForm.account"
@@ -86,6 +91,39 @@
               </div>
 
               <el-button class="submit-btn" type="primary" size="large" :loading="loading" @click="handleLogin">
+                登 录
+              </el-button>
+            </el-form>
+
+            <el-form v-else ref="smsLoginRef" :model="smsLoginForm" :rules="smsLoginRules" label-position="top" @submit.prevent="handleSmsLogin">
+              <el-form-item label="手机号" prop="phone">
+                <el-input
+                  v-model="smsLoginForm.phone"
+                  size="large"
+                  placeholder="请输入注册手机号"
+                  maxlength="11"
+                  clearable
+                >
+                  <template #prefix><el-icon><Iphone /></el-icon></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="验证码" prop="code">
+                <el-input
+                  v-model="smsLoginForm.code"
+                  size="large"
+                  placeholder="请输入短信验证码"
+                  maxlength="6"
+                  @keyup.enter="handleSmsLogin"
+                >
+                  <template #prefix><el-icon><Message /></el-icon></template>
+                  <template #append>
+                    <el-button :disabled="smsSending || countdown > 0" :loading="smsSending" @click="handleSendSmsCode">
+                      {{ countdown > 0 ? `${countdown}s 后重发` : '获取验证码' }}
+                    </el-button>
+                  </template>
+                </el-input>
+              </el-form-item>
+              <el-button class="submit-btn" type="primary" size="large" :loading="loading" @click="handleSmsLogin">
                 登 录
               </el-button>
             </el-form>
@@ -144,16 +182,22 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Iphone, Lock, Message, User } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 import { REGISTER_ROLES, findRole } from '../config/roles'
 
 const loginRef = ref()
+const smsLoginRef = ref()
 const registerRef = ref()
 const activeTab = ref('login')
+const loginMode = ref('password')
 const loading = ref(false)
+const smsSending = ref(false)
+const countdown = ref(0)
+let countdownTimer = null
 const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
@@ -163,6 +207,10 @@ const loginForm = reactive({
   account: localStorage.getItem(ACCOUNT_KEY) || '',
   password: '',
   remember: !!localStorage.getItem(ACCOUNT_KEY),
+})
+const smsLoginForm = reactive({
+  phone: '',
+  code: '',
 })
 const registerForm = reactive({
   username: '',
@@ -178,6 +226,16 @@ const loginRules = {
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码至少 6 位', trigger: 'blur' },
+  ],
+}
+const smsLoginRules = {
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入 11 位手机号', trigger: 'blur' },
+  ],
+  code: [
+    { required: true, message: '请输入验证码', trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: '验证码为 6 位数字', trigger: 'blur' },
   ],
 }
 const registerRules = {
@@ -243,9 +301,54 @@ async function handleRegister() {
   }
 }
 
-function forgotTip() {
-  ElMessage.info('请联系平台管理员重置密码')
+async function handleSendSmsCode() {
+  const valid = await smsLoginRef.value.validateField('phone').catch(() => false)
+  if (!valid) return
+
+  smsSending.value = true
+  try {
+    await user.sendSmsCode(smsLoginForm.phone.trim())
+    ElMessage.success('验证码已发送，请注意查收')
+    countdown.value = 60
+    countdownTimer = setInterval(() => {
+      countdown.value -= 1
+      if (countdown.value <= 0) {
+        clearInterval(countdownTimer)
+        countdownTimer = null
+      }
+    }, 1000)
+  } catch (err) {
+    ElMessage.error(err.message || '验证码发送失败')
+  } finally {
+    smsSending.value = false
+  }
 }
+
+async function handleSmsLogin() {
+  const valid = await smsLoginRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  loading.value = true
+  try {
+    const data = await user.loginBySms(smsLoginForm.phone.trim(), smsLoginForm.code.trim())
+    afterAuth(data, '登录成功')
+  } catch (err) {
+    ElMessage.error(err.message || '登录失败，请检查手机号或验证码')
+  } finally {
+    loading.value = false
+  }
+}
+
+function forgotTip() {
+  ElMessage.info('忘记密码可使用短信验证码登录，或联系平台管理员重置')
+}
+
+onUnmounted(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
+  }
+})
 </script>
 
 <style scoped>
@@ -382,9 +485,13 @@ function forgotTip() {
   color: var(--pzc-ink);
 }
 .form-tip {
-  margin: 0 0 22px;
+  margin: 0 0 18px;
   font-size: 13px;
   color: var(--pzc-muted);
+}
+.login-mode {
+  display: block;
+  margin-bottom: 20px;
 }
 .form-row {
   display: flex;

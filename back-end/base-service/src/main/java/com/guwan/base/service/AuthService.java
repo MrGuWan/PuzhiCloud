@@ -37,6 +37,7 @@ public class AuthService {
 	private final DbUserDetailsService dbUserDetailsService;
 	private final AuthRedisService authRedisService;
 	private final AuthSecurityProperties authProperties;
+	private final AliyunSmsService aliyunSmsService;
 
 	@Transactional
 	public AuthDtos.UserVo register(AuthDtos.RegisterReq req) {
@@ -53,7 +54,8 @@ public class AuthService {
 			throw new BizException("操作过于频繁，请稍后再试");
 		}
 
-		// 验证码校验：由 puzhi.auth.captcha 开关控制；含防爆破（连续输错临时锁定）
+		// 验证码校验：由 puzhi.auth.captcha 开关控制，校验交由阿里云号码认证服务完成
+		// 本地仅保留防爆破（连续输错临时锁定），不存储/比对验证码明文
 		if (authProperties.isCaptcha()) {
 			if (req.getCode() == null || req.getCode().isBlank()) {
 				throw new BizException("请输入验证码");
@@ -61,7 +63,7 @@ public class AuthService {
 			if (authRedisService.isVerifyBlocked(phone)) {
 				throw new BizException("验证码错误次数过多，请 " + authProperties.getVerifyLockMinutes() + " 分钟后再试");
 			}
-			if (!authRedisService.verifySmsCode(phone, req.getCode())) {
+			if (!aliyunSmsService.checkVerificationCode(phone, req.getCode())) {
 				authRedisService.recordVerifyFailure(phone);
 				throw new BizException("验证码错误或已过期");
 			}
@@ -136,6 +138,45 @@ public class AuthService {
 			throw new BadCredentialsException("账号或密码错误");
 		}
 		String token = jwtTokenService.createAccessToken(loginUser);
+		return toVo(user, role, token);
+	}
+
+	/**
+	 * 短信验证码登录：验证码校验交由阿里云号码认证服务，通过后按手机号签发 JWT。
+	 * 防爆破复用验证码错误次数锁定；用户信息走 Redis 缓存，减轻 DB 压力。
+	 */
+	public AuthDtos.UserVo loginBySms(AuthDtos.SmsLoginReq req) {
+		String phone = req.getPhone().trim();
+
+		if (authRedisService.isVerifyBlocked(phone)) {
+			throw new BizException("验证码错误次数过多，请 " + authProperties.getVerifyLockMinutes() + " 分钟后再试");
+		}
+		if (!aliyunSmsService.checkVerificationCode(phone, req.getCode())) {
+			authRedisService.recordVerifyFailure(phone);
+			throw new BizException("验证码错误或已过期");
+		}
+
+		LoginUser loginUser;
+		try {
+			loginUser = dbUserDetailsService.loadByPhone(phone);
+		} catch (UsernameNotFoundException ex) {
+			throw new BizException("手机号未注册，请先注册");
+		}
+		if (!loginUser.isEnabled()) {
+			throw new BizException("账号已禁用");
+		}
+
+		authRedisService.clearVerifyFailures(phone);
+		authRedisService.clearFailures(phone);
+
+		SysUser user = sysUserMapper.selectById(loginUser.getUserId());
+		SysRole role = sysRoleMapper.selectById(loginUser.getRoleId());
+		if (user == null || role == null) {
+			throw new BizException("账号数据异常");
+		}
+		String token = jwtTokenService.createAccessToken(loginUser);
+		log.info("短信登录成功: userId={}, phone={}, roleCode={}",
+				user.getId(), AliyunSmsService.maskPhone(phone), role.getRoleCode());
 		return toVo(user, role, token);
 	}
 

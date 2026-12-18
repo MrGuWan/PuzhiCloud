@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { fetchProfile, login as loginRequest, logoutRequest, register as registerRequest } from '../api/auth'
+import { fetchProfile, login as loginRequest, loginBySms as loginBySmsRequest, sendSmsCode as sendSmsCodeRequest, logoutRequest, register as registerRequest } from '../api/auth'
 import { findRole } from '../config/roles'
 import { TOKEN_KEY, USER_KEY, EXPIRES_KEY, clearLocalSession } from '../api/http'
 
@@ -54,6 +54,18 @@ export const useUserStore = defineStore('user', () => {
 
   async function login(account, password) {
     const data = await loginRequest(account, password)
+    persist(data)
+    return data
+  }
+
+  /** 发送短信验证码（注册与登录共用） */
+  async function sendSmsCode(phone) {
+    return sendSmsCodeRequest(phone)
+  }
+
+  /** 短信验证码登录 */
+  async function loginBySms(phone, code) {
+    const data = await loginBySmsRequest(phone, code)
     persist(data)
     return data
   }
@@ -112,6 +124,8 @@ export const useUserStore = defineStore('user', () => {
     realName,
     username,
     login,
+    loginBySms,
+    sendSmsCode,
     register,
     restore,
     logout,
