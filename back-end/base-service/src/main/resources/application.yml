@@ -1,0 +1,25 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: base-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/puzhi_cloud?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: your_password
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+puzhi:
+  jwt:
+    # HS256 密钥，请自行替换为足够长的随机串（至少 32 字节）
+    secret: puzhi-cloud-jwt-secret-change-me-32bytes-min
+    issuer: puzhi-cloud
+    expire-minutes: 120
