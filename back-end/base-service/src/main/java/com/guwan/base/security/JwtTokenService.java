@@ -2,6 +2,7 @@ package com.guwan.base.security;
 
 import com.guwan.base.config.AuthSecurityProperties;
 import com.guwan.base.config.JwtProperties;
+import com.guwan.base.dto.AuthDtos;
 import com.guwan.base.service.AuthRedisService;
 import java.time.Instant;
 import java.util.List;
@@ -37,9 +38,14 @@ public class JwtTokenService {
 				.subject(String.valueOf(user.getUserId()))
 				.claim("uid", user.getUserId())
 				.claim("username", user.getUsername())
+				// 当前生效角色：鉴权以此为准（switch-role 重新签发时更新）
+				.claim("activeRoleId", user.getRoleId())
 				.claim("roleId", user.getRoleId())
 				.claim("roleCode", user.getRoleCode())
+				// roles 仅含当前角色，避免一次令牌同时获得多角色权限
 				.claim("roles", List.of(user.getRoleCode()))
+				// 该用户全部角色编码，供前端读取；不改变当前权限范围
+				.claim("allRoles", user.getRoles().stream().map(AuthDtos.RoleVo::getRoleCode).toList())
 				.build();
 
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

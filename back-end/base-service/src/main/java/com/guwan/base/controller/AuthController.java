@@ -81,9 +81,20 @@ public class AuthController {
 	@GetMapping("/me")
 	public R<AuthDtos.UserVo> me() {
 		Long userId = AuthContext.userId();
-		log.info("查询当前用户资料: userId={}", userId);
-		AuthDtos.UserVo vo = authService.profile(userId);
+		Long activeRoleId = AuthContext.roleId();
+		log.info("查询当前用户资料: userId={}, activeRoleId={}", userId, activeRoleId);
+		AuthDtos.UserVo vo = authService.profile(userId, activeRoleId);
 		log.info("查询当前用户资料成功: userId={}, username={}, roleCode={}", userId, vo.getUsername(), vo.getRoleCode());
+		return R.ok(vo);
+	}
+
+	/** 切换当前生效角色：校验角色归属后重新签发 JWT，返回新令牌与角色列表 */
+	@PostMapping("/switch-role")
+	public R<AuthDtos.UserVo> switchRole(@Valid @RequestBody AuthDtos.SwitchRoleReq req) {
+		Long userId = AuthContext.userId();
+		log.info("切换角色请求: userId={}, roleCode={}", userId, req.getRoleCode());
+		AuthDtos.UserVo vo = authService.switchRole(userId, req.getRoleCode());
+		log.info("切换角色成功: userId={}, activeRoleCode={}", userId, vo.getRoleCode());
 		return R.ok(vo);
 	}
 

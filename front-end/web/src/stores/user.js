@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { fetchProfile, login as loginRequest, loginBySms as loginBySmsRequest, sendSmsCode as sendSmsCodeRequest, logoutRequest, register as registerRequest } from '../api/auth'
+import { fetchProfile, login as loginRequest, loginBySms as loginBySmsRequest, sendSmsCode as sendSmsCodeRequest, switchRole as switchRoleRequest, logoutRequest, register as registerRequest } from '../api/auth'
 import { findRole } from '../config/roles'
 import { TOKEN_KEY, USER_KEY, EXPIRES_KEY, clearLocalSession } from '../api/http'
 
@@ -31,6 +31,9 @@ export const useUserStore = defineStore('user', () => {
   })
   const roleCode = computed(() => profile.value?.roleCode || '')
   const roleName = computed(() => profile.value?.roleName || findRole(roleCode.value)?.name || '')
+  const activeRoleId = computed(() => profile.value?.activeRoleId ?? profile.value?.roleId ?? null)
+  /** 当前账号拥有的全部角色；空数组表示后端未返回（兼容旧数据） */
+  const roles = computed(() => profile.value?.roles || [])
   const realName = computed(() => profile.value?.realName || profile.value?.username || '')
   const username = computed(() => profile.value?.username || profile.value?.account || '')
 
@@ -72,6 +75,13 @@ export const useUserStore = defineStore('user', () => {
 
   async function register(payload) {
     const data = await registerRequest(payload)
+    persist(data)
+    return data
+  }
+
+  /** 切换当前生效角色：用后端返回的新 token 覆盖本地会话 */
+  async function switchRole(roleCode) {
+    const data = await switchRoleRequest(roleCode)
     persist(data)
     return data
   }
@@ -121,11 +131,14 @@ export const useUserStore = defineStore('user', () => {
     isLogin,
     roleCode,
     roleName,
+    activeRoleId,
+    roles,
     realName,
     username,
     login,
     loginBySms,
     sendSmsCode,
+    switchRole,
     register,
     restore,
     logout,

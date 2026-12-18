@@ -29,8 +29,13 @@ public final class AuthContext {
 		return currentJwt().getClaimAsString("roleCode");
 	}
 
+	/** 当前生效角色ID：优先读 activeRoleId，兼容旧令牌的 roleId */
 	public static Long roleId() {
-		Object roleId = currentJwt().getClaim("roleId");
+		Jwt jwt = currentJwt();
+		Object roleId = jwt.getClaim("activeRoleId");
+		if (roleId == null) {
+			roleId = jwt.getClaim("roleId");
+		}
 		if (roleId instanceof Number number) {
 			return number.longValue();
 		}

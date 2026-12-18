@@ -2,6 +2,7 @@ package com.guwan.base.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
 import lombok.Data;
 
 public final class AuthDtos {
@@ -58,15 +59,44 @@ public final class AuthDtos {
 		private String code;
 	}
 
+	/** 切换当前生效角色请求：roleCode 必须是该用户已拥有的角色 */
+	@Data
+	public static class SwitchRoleReq {
+		@NotBlank(message = "角色不能为空")
+		private String roleCode;
+	}
+
+	/** 角色视图（一个用户可拥有多个角色） */
+	@Data
+	public static class RoleVo {
+		private Long roleId;
+		private String roleCode;
+		private String roleName;
+
+		public RoleVo() {
+		}
+
+		public RoleVo(Long roleId, String roleCode, String roleName) {
+			this.roleId = roleId;
+			this.roleCode = roleCode;
+			this.roleName = roleName;
+		}
+	}
+
 	@Data
 	public static class UserVo {
 		private Long id;
 		private String username;
 		private String phone;
 		private String realName;
+		/** 当前生效角色ID（= JWT activeRoleId） */
+		private Long activeRoleId;
+		/** 兼容字段：当前生效角色ID */
 		private Long roleId;
 		private String roleCode;
 		private String roleName;
+		/** 该用户拥有的全部角色 */
+		private List<RoleVo> roles;
 		private String creditLevel;
 		private Integer status;
 		private String token;

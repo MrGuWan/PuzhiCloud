@@ -55,14 +55,25 @@ INSERT IGNORE INTO `sys_role_permission` (`id`, `role_id`, `permission_id`) VALU
 -- hash = $2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y
 -- ----------------------------
 INSERT IGNORE INTO `sys_user`
-(`id`, `username`, `phone`, `password_hash`, `real_name`, `role_id`, `credit_score`, `credit_level`, `status`, `create_time`) VALUES
-(1, 'admin', '13800000001', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '系统管理员', 1, 100.00, 'A', 1, NOW()),
-(2, 'farmer01', '13800000002', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '张种植', 2, 98.50, 'A', 1, NOW()),
-(3, 'enterprise01', '13800000003', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '埔芝企业', 3, 97.00, 'A', 1, NOW()),
-(4, 'buyer01', '13800000004', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '李采购', 4, 96.00, 'A', 1, NOW()),
-(5, 'consumer01', '13800000005', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '王消费者', 5, 95.00, 'A', 1, NOW()),
-(6, 'expert01', '13800000006', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '陈专家', 6, 99.00, 'A', 1, NOW()),
-(7, 'regulator01', '13800000007', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '赵监管', 7, 100.00, 'A', 1, NOW());
+(`id`, `username`, `phone`, `password_hash`, `real_name`, `credit_score`, `credit_level`, `status`, `create_time`) VALUES
+(1, 'admin', '13800000001', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '系统管理员', 100.00, 'A', 1, NOW()),
+(2, 'farmer01', '13800000002', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '张种植', 98.50, 'A', 1, NOW()),
+(3, 'enterprise01', '13800000003', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '埔芝企业', 97.00, 'A', 1, NOW()),
+(4, 'buyer01', '13800000004', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '李采购', 96.00, 'A', 1, NOW()),
+(5, 'consumer01', '13800000005', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '王消费者', 95.00, 'A', 1, NOW()),
+(6, 'expert01', '13800000006', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '陈专家', 99.00, 'A', 1, NOW()),
+(7, 'regulator01', '13800000007', '$2b$10$hsVs.0Kcqme3ZRMY32f4IuFsHJ9nLVBoGJkvPMgPMagXanvwn6G/y', '赵监管', 100.00, 'A', 1, NOW());
+
+-- 用户角色关联：默认每个种子账号一个角色；farmer01 额外演示"一人多角色"（同时是采购商）
+INSERT IGNORE INTO `sys_user_role` (`id`, `user_id`, `role_id`, `create_time`) VALUES
+(1, 1, 1, NOW()),
+(2, 2, 2, NOW()),
+(3, 2, 4, NOW()),
+(4, 3, 3, NOW()),
+(5, 4, 4, NOW()),
+(6, 5, 5, NOW()),
+(7, 6, 6, NOW()),
+(8, 7, 7, NOW());
 
 -- ----------------------------
 -- 实名认证

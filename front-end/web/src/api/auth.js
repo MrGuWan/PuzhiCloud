@@ -6,8 +6,9 @@ import { http } from './http'
  *   POST /login-sms  { phone, code }                                   -> UserVo（含 token）
  *   POST /sms-code   { phone }                                         -> null
  *   POST /register   { username, phone, password, realName, roleCode } -> UserVo（含 token）
- *   GET  /me         Bearer token                                      -> UserVo（不含 token）
- *   POST /logout     Bearer token                                      -> null
+ *   GET  /me           Bearer token                                    -> UserVo（不含 token，含 roles/activeRoleId）
+ *   POST /switch-role  Bearer token { roleCode }                       -> UserVo（含新 token，切换当前生效角色）
+ *   POST /logout       Bearer token                                    -> null
  * 响应统一为 R：{ code, message, data }，code=0 表示成功。
  *
  * 所有请求严格走后端真实接口；后端不可达或业务失败时直接抛错，
@@ -40,6 +41,11 @@ export function register(payload) {
 
 export function fetchProfile() {
   return http.get('/auth/me')
+}
+
+/** 切换当前生效角色：返回含新 token 的 UserVo */
+export function switchRole(roleCode) {
+  return http.post('/auth/switch-role', { roleCode })
 }
 
 export async function logoutRequest() {

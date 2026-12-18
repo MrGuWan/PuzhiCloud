@@ -38,14 +38,24 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `phone` VARCHAR(20) NOT NULL COMMENT '手机号，用于登录与验证',
   `password_hash` VARCHAR(255) NOT NULL COMMENT '密码加密串',
   `real_name` VARCHAR(50) NULL COMMENT '真实姓名',
-  `role_id` BIGINT NOT NULL DEFAULT 2 COMMENT '角色ID',
   `credit_score` DECIMAL(5,2) NULL DEFAULT 100.00 COMMENT '信用评分',
   `credit_level` VARCHAR(10) NULL DEFAULT 'A' COMMENT '信用等级',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '账号状态：1正常 0禁用',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注册时间',
-  KEY `idx_sys_user_role_id` (`role_id`),
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+
+-- 用户角色关联表（一个用户可拥有多个角色；当前生效角色由 JWT 的 activeRoleId 决定）
+CREATE TABLE IF NOT EXISTS `sys_user_role` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `user_id` BIGINT NOT NULL COMMENT '用户ID',
+  `role_id` BIGINT NOT NULL COMMENT '角色ID',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '分配时间',
+  UNIQUE KEY `uk_sys_user_role_user_role` (`user_id`, `role_id`),
+  KEY `idx_sys_user_role_user_id` (`user_id`),
+  KEY `idx_sys_user_role_role_id` (`role_id`),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户角色关联表';
 
 -- 角色权限关联表
 CREATE TABLE IF NOT EXISTS `sys_role_permission` (

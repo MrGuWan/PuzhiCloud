@@ -177,6 +177,33 @@
       </div>
 
       <p class="form-footer">© 2026 埔芝云 · 丰顺埔寨镇灵芝产业服务平台</p>
+
+      <!-- 一个账号拥有多个角色时，登录后选择本次进入的身份 -->
+      <el-dialog
+        v-model="roleDialogVisible"
+        title="选择进入的身份"
+        width="400px"
+        :show-close="false"
+        :close-on-click-modal="false"
+        :close-on-press-escape="false"
+      >
+        <p class="role-dialog-tip">检测到当前账号拥有多个角色，请选择本次进入的身份。</p>
+        <el-radio-group v-model="selectedRoleCode" class="role-dialog-list">
+          <el-radio
+            v-for="item in roleOptions"
+            :key="item.roleCode"
+            :value="item.roleCode"
+            border
+          >
+            {{ item.roleName || findRole(item.roleCode)?.name || item.roleCode }}
+          </el-radio>
+        </el-radio-group>
+        <template #footer>
+          <el-button type="primary" :loading="switchingRole" @click="handleConfirmRole">
+            进入工作台
+          </el-button>
+        </template>
+      </el-dialog>
     </section>
   </div>
 </template>
@@ -198,6 +225,13 @@ const loading = ref(false)
 const smsSending = ref(false)
 const countdown = ref(0)
 let countdownTimer = null
+
+// 多角色选择：登录/注册成功后，若拥有多个角色则弹窗选择进入身份
+const roleDialogVisible = ref(false)
+const roleOptions = ref([])
+const selectedRoleCode = ref('')
+const switchingRole = ref(false)
+let pendingAuth = null
 const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
@@ -261,12 +295,43 @@ const registerRules = {
   roleCode: [{ required: true, message: '请选择角色', trigger: 'change' }],
 }
 
-function afterAuth(data, successText) {
+function finishAuth(data, successText) {
   if (loginForm.remember) localStorage.setItem(ACCOUNT_KEY, data.username || loginForm.account)
   else localStorage.removeItem(ACCOUNT_KEY)
   ElMessage.success(`${successText}，${data.realName || data.username || ''}`.trim())
   const redirect = route.query.redirect
   router.replace(typeof redirect === 'string' ? redirect : '/')
+}
+
+function afterAuth(data, successText) {
+  // 一个账号多个角色：暂存认证结果，弹窗让用户选择本次进入的身份
+  if (Array.isArray(data.roles) && data.roles.length > 1) {
+    pendingAuth = { data, successText }
+    roleOptions.value = data.roles
+    selectedRoleCode.value = data.roleCode || data.roles[0]?.roleCode || ''
+    roleDialogVisible.value = true
+    return
+  }
+  finishAuth(data, successText)
+}
+
+async function handleConfirmRole() {
+  if (!selectedRoleCode.value || !pendingAuth) return
+  switchingRole.value = true
+  try {
+    const { successText } = pendingAuth
+    // 若选择的正是当前生效角色则无需重新签发，否则调用 switch-role 换 token
+    const finalData = selectedRoleCode.value === user.profile?.roleCode
+      ? pendingAuth.data
+      : await user.switchRole(selectedRoleCode.value)
+    roleDialogVisible.value = false
+    pendingAuth = null
+    finishAuth(finalData, successText)
+  } catch (err) {
+    ElMessage.error(err.message || '角色切换失败')
+  } finally {
+    switchingRole.value = false
+  }
 }
 
 async function handleLogin() {
@@ -518,6 +583,22 @@ onUnmounted(() => {
   margin: 0;
   font-size: 11px;
   color: #9aa9a1;
+}
+.role-dialog-tip {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--pzc-muted);
+}
+.role-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.role-dialog-list :deep(.el-radio) {
+  margin-right: 0;
+  width: 100%;
 }
 
 @media (max-width: 900px) {

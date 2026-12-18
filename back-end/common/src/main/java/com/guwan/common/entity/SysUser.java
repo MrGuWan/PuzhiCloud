@@ -30,9 +30,6 @@ public class SysUser {
     /** 真实姓名 */
     private String realName;
 
-    /** 角色ID */
-    private Long roleId;
-
     /** 信用评分 */
     private BigDecimal creditScore;
 

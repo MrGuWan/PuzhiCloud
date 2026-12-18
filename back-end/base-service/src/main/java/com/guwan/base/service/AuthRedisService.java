@@ -3,7 +3,9 @@ package com.guwan.base.service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.guwan.base.config.AuthSecurityProperties;
+import com.guwan.base.dto.AuthDtos;
 import java.time.Duration;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -23,7 +25,7 @@ import org.springframework.stereotype.Service;
  *   <li>pzc:auth:fail:{account}      登录失败计数</li>
  *   <li>pzc:auth:lock:{account}      账号锁定标记</li>
  *   <li>pzc:auth:token:{jti}         有效 Token 会话</li>
- *   <li>pzc:auth:user:{account}      登录用户资料缓存</li>
+ *   <li>pzc:auth:user:{account}:{roleCode}  登录用户资料缓存（按角色维度隔离）</li>
  *   <li>pzc:auth:sms-send:{phone}    短信发送冷却（手机号维度）</li>
  *   <li>pzc:auth:sms-send:ip:{ip}    短信发送限流（IP 维度）</li>
  *   <li>pzc:auth:sms-verify:{phone}  验证码错误尝试次数</li>
@@ -119,10 +121,10 @@ public class AuthRedisService {
 
 	// ---------- 登录用户资料缓存 ----------
 
-	/** 读取缓存的登录用户；未命中或 Redis 不可用时返回 null */
-	public CachedUser getCachedUser(String account) {
+	/** 读取缓存的登录用户（按角色维度）；未命中或 Redis 不可用时返回 null */
+	public CachedUser getCachedUser(String account, String roleCode) {
 		try {
-			String json = redisTemplate.opsForValue().get(userKey(account));
+			String json = redisTemplate.opsForValue().get(userKey(account, roleCode));
 			if (json == null || json.isBlank()) {
 				return null;
 			}
@@ -136,20 +138,23 @@ public class AuthRedisService {
 		}
 	}
 
-	/** 缓存登录用户资料 */
-	public void cacheUser(String account, CachedUser user) {
+	/** 缓存登录用户资料（按角色维度，避免多角色互相覆盖） */
+	public void cacheUser(String account, String roleCode, CachedUser user) {
 		try {
-			redisTemplate.opsForValue().set(userKey(account), objectMapper.writeValueAsString(user),
+			redisTemplate.opsForValue().set(userKey(account, roleCode), objectMapper.writeValueAsString(user),
 					Duration.ofMinutes(properties.getUserCacheMinutes()));
 		} catch (Exception ex) {
 			log.debug("Redis 不可用，跳过登录用户缓存写入: {}", ex.getMessage());
 		}
 	}
 
-	/** 资料变更（注册、改密）后使缓存失效 */
+	/** 资料变更（注册、改密、加角色）后使该账号所有角色缓存失效 */
 	public void evictUser(String account) {
 		try {
-			redisTemplate.delete(userKey(account));
+			java.util.Set<String> keys = redisTemplate.keys(userKeyPrefix(account));
+			if (keys != null && !keys.isEmpty()) {
+				redisTemplate.delete(keys);
+			}
 		} catch (Exception ex) {
 			log.debug("Redis 不可用，跳过登录用户缓存清理: {}", ex.getMessage());
 		}
@@ -253,7 +258,9 @@ public class AuthRedisService {
 
 	private String tokenKey(String jti) { return PREFIX + "token:" + jti; }
 
-	private String userKey(String account) { return PREFIX + "user:" + account; }
+	private String userKeyPrefix(String account) { return PREFIX + "user:" + account + ":"; }
+
+	private String userKey(String account, String roleCode) { return userKeyPrefix(account) + roleCode; }
 
 	private String verifyFailKey(String phone) { return PREFIX + "sms-verify:" + phone; }
 
@@ -270,6 +277,7 @@ public class AuthRedisService {
 		private Long roleId;
 		private String roleCode;
 		private String roleName;
+		private List<AuthDtos.RoleVo> roles;
 		private boolean enabled;
 	}
 }
