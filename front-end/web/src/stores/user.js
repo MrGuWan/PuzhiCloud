@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { login as loginRequest } from '../api/auth'
-
-const TOKEN_KEY = 'pzc_token'
-const USER_KEY = 'pzc_user'
+import { fetchProfile, login as loginRequest, logoutRequest, register as registerRequest } from '../api/auth'
+import { findRole } from '../config/roles'
+import { TOKEN_KEY, USER_KEY, EXPIRES_KEY, clearLocalSession } from '../api/http'
 
 function readProfile() {
   try {
@@ -13,19 +12,44 @@ function readProfile() {
   }
 }
 
+/** 令牌剩余有效期（秒）；无 expiresIn 时按 2 小时兜底 */
+function expiresAtOf(data) {
+  const seconds = Number(data?.expiresIn || 7200)
+  return Date.now() + seconds * 1000
+}
+
 export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem(TOKEN_KEY) || '')
   const profile = ref(readProfile())
+  const expiresAt = ref(Number(localStorage.getItem(EXPIRES_KEY) || 0))
+  const restoring = ref(false)
+  const restored = ref(false)
 
-  const isLogin = computed(() => !!token.value)
+  const isLogin = computed(() => {
+    if (!token.value) return false
+    return !expiresAt.value || Date.now() < expiresAt.value
+  })
   const roleCode = computed(() => profile.value?.roleCode || '')
-  const realName = computed(() => profile.value?.realName || profile.value?.account || '')
+  const roleName = computed(() => profile.value?.roleName || findRole(roleCode.value)?.name || '')
+  const realName = computed(() => profile.value?.realName || profile.value?.username || '')
+  const username = computed(() => profile.value?.username || profile.value?.account || '')
 
   function persist(data) {
     token.value = data.token || token.value
     profile.value = data
+    expiresAt.value = expiresAtOf(data)
     localStorage.setItem(TOKEN_KEY, token.value)
     localStorage.setItem(USER_KEY, JSON.stringify(data))
+    localStorage.setItem(EXPIRES_KEY, String(expiresAt.value))
+    restored.value = true
+  }
+
+  function clearLocal() {
+    token.value = ''
+    profile.value = null
+    expiresAt.value = 0
+    restored.value = false
+    clearLocalSession()
   }
 
   async function login(account, password) {
@@ -34,12 +58,63 @@ export const useUserStore = defineStore('user', () => {
     return data
   }
 
-  function logout() {
-    token.value = ''
-    profile.value = null
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USER_KEY)
+  async function register(payload) {
+    const data = await registerRequest(payload)
+    persist(data)
+    return data
   }
 
-  return { token, profile, isLogin, roleCode, realName, login, logout }
+  /** 刷新/首次进入时用 Bearer token 调用 /me 恢复并校验会话 */
+  async function restore() {
+    if (restored.value || !token.value) return isLogin.value
+    if (!isLogin.value) {
+      clearLocal()
+      return false
+    }
+
+    restoring.value = true
+    try {
+      const data = await fetchProfile()
+      persist(data)
+      return true
+    } catch (err) {
+      // 会话校验失败（401/token 失效）则清除本地会话，跳转登录页重新登录
+      clearLocal()
+      return false
+    } finally {
+      restoring.value = false
+      restored.value = true
+    }
+  }
+
+  async function logout() {
+    try {
+      await logoutRequest()
+    } finally {
+      clearLocal()
+    }
+  }
+
+  // http 层在收到 401 时清除 localStorage，这里同步清空 store 响应式状态
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pzc:unauthorized', clearLocal)
+  }
+
+  return {
+    token,
+    profile,
+    expiresAt,
+    restoring,
+    restored,
+    isLogin,
+    roleCode,
+    roleName,
+    realName,
+    username,
+    login,
+    register,
+    restore,
+    logout,
+    clearLocal,
+  }
 })

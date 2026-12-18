@@ -6,37 +6,58 @@
         <b>埔芝云</b>
       </div>
       <div class="user">
-        <el-tag type="success" effect="plain">{{ role?.name || user.roleCode }}</el-tag>
+        <el-tag type="success" effect="plain">{{ user.roleName || role?.name || user.roleCode }}</el-tag>
         <span>{{ user.realName }}</span>
-        <el-button size="small" @click="handleLogout">退出登录</el-button>
+        <el-button size="small" :loading="loggingOut" @click="handleLogout">退出登录</el-button>
       </div>
     </header>
 
     <main class="main">
       <h1>登录成功</h1>
-      <p class="muted">当前账号将进入 <b>{{ role?.workbench || '对应工作台' }}</b>，后续业务页面将在此扩展。</p>
+      <p class="muted">
+        当前账号将进入 <b>{{ role?.workbench || '对应工作台' }}</b>，后续业务页面将在此扩展。
+      </p>
       <div class="cards">
-        <div class="card"><b>当前角色</b><span>{{ role?.name || user.roleCode }}</span></div>
-        <div class="card"><b>账号</b><span>{{ user.profile?.account }}</span></div>
-        <div class="card"><b>登录来源</b><span>{{ user.profile?.source === 'demo' ? '本地演示模式' : '网关认证' }}</span></div>
+        <div class="card"><b>当前角色</b><span>{{ user.roleName || role?.name || user.roleCode }}</span></div>
+        <div class="card"><b>账号</b><span>{{ user.username }}</span></div>
+        <div class="card">
+          <b>登录来源</b>
+          <span>网关 JWT 认证</span>
+        </div>
+        <div class="card">
+          <b>令牌状态</b>
+          <span>{{ tokenState }}</span>
+        </div>
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { findRole } from '../config/roles'
 
 const user = useUserStore()
 const router = useRouter()
+const loggingOut = ref(false)
 const role = computed(() => findRole(user.roleCode))
 
-function handleLogout() {
-  user.logout()
-  router.replace('/login')
+const tokenState = computed(() => {
+  if (!user.expiresAt) return '有效'
+  const minutes = Math.round((user.expiresAt - Date.now()) / 60000)
+  return minutes > 0 ? `有效 · 剩余约 ${minutes} 分钟` : '已过期'
+})
+
+async function handleLogout() {
+  loggingOut.value = true
+  try {
+    await user.logout()
+  } finally {
+    loggingOut.value = false
+    router.replace('/login')
+  }
 }
 </script>
 
@@ -85,7 +106,7 @@ function handleLogout() {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
   margin-top: 32px;
 }

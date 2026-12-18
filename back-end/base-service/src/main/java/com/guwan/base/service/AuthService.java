@@ -1,6 +1,7 @@
 package com.guwan.base.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.guwan.base.config.AuthSecurityProperties;
 import com.guwan.base.dto.AuthDtos;
 import com.guwan.base.mapper.SysRoleMapper;
 import com.guwan.base.mapper.SysUserMapper;
@@ -14,12 +15,14 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -32,6 +35,8 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final DbUserDetailsService dbUserDetailsService;
+	private final AuthRedisService authRedisService;
+	private final AuthSecurityProperties authProperties;
 
 	@Transactional
 	public AuthDtos.UserVo register(AuthDtos.RegisterReq req) {
@@ -40,14 +45,37 @@ public class AuthService {
 			throw new BizException("该角色不允许自助注册");
 		}
 
+		String username = req.getUsername().trim();
+		String phone = req.getPhone().trim();
+
+		// 注册防刷：同手机号 60 秒内仅允许一次（Redis 不可用时放行）
+		if (!authRedisService.allowRegister(phone)) {
+			throw new BizException("操作过于频繁，请稍后再试");
+		}
+
+		// 验证码校验：由 puzhi.auth.captcha 开关控制；含防爆破（连续输错临时锁定）
+		if (authProperties.isCaptcha()) {
+			if (req.getCode() == null || req.getCode().isBlank()) {
+				throw new BizException("请输入验证码");
+			}
+			if (authRedisService.isVerifyBlocked(phone)) {
+				throw new BizException("验证码错误次数过多，请 " + authProperties.getVerifyLockMinutes() + " 分钟后再试");
+			}
+			if (!authRedisService.verifySmsCode(phone, req.getCode())) {
+				authRedisService.recordVerifyFailure(phone);
+				throw new BizException("验证码错误或已过期");
+			}
+			authRedisService.clearVerifyFailures(phone);
+		}
+
 		Long usernameCount = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-				.eq(SysUser::getUsername, req.getUsername().trim()));
+				.eq(SysUser::getUsername, username));
 		if (usernameCount != null && usernameCount > 0) {
 			throw new BizException("用户名已存在");
 		}
 
 		Long phoneCount = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-				.eq(SysUser::getPhone, req.getPhone().trim()));
+				.eq(SysUser::getPhone, phone));
 		if (phoneCount != null && phoneCount > 0) {
 			throw new BizException("手机号已注册");
 		}
@@ -60,8 +88,8 @@ public class AuthService {
 		}
 
 		SysUser user = new SysUser();
-		user.setUsername(req.getUsername().trim());
-		user.setPhone(req.getPhone().trim());
+		user.setUsername(username);
+		user.setPhone(phone);
 		user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
 		user.setRealName(req.getRealName());
 		user.setRoleId(role.getId());
@@ -71,31 +99,66 @@ public class AuthService {
 		user.setCreateTime(LocalDateTime.now());
 		sysUserMapper.insert(user);
 
+		// 注册后清理可能存在的旧缓存（以账号与手机号两个维度）
+		authRedisService.evictUser(username);
+		authRedisService.evictUser(phone);
+
 		LoginUser loginUser = dbUserDetailsService.loadByUserId(user.getId());
-		return toVo(user, role, jwtTokenService.createAccessToken(loginUser));
+		String token = jwtTokenService.createAccessToken(loginUser);
+		return toVo(user, role, token);
 	}
 
 	public AuthDtos.UserVo login(AuthDtos.LoginReq req) {
-		LoginUser loginUser;
-		try {
-			loginUser = dbUserDetailsService.loadByAccount(req.getAccount().trim());
-		} catch (UsernameNotFoundException ex) {
-			throw new BizException("账号或密码错误");
+		String account = req.getAccount().trim();
+
+		// 登录失败锁定：达到阈值后临时拒绝，防止暴力破解
+		if (authRedisService.isLocked(account)) {
+			throw new BizException("账号已锁定，请 " + authProperties.getLoginLockMinutes() + " 分钟后再试");
 		}
+
+		LoginUser loginUser = loadLoginUser(account);
 
 		if (!loginUser.isEnabled()) {
 			throw new BizException("账号已禁用");
 		}
 		if (!passwordEncoder.matches(req.getPassword(), loginUser.getPassword())) {
+			long failures = authRedisService.recordFailure(account);
+			log.warn("账号 {} 登录失败，累计次数 {}", account, failures);
 			throw new BizException("账号或密码错误");
 		}
+
+		// 登录成功：清除失败计数与锁定标记
+		authRedisService.clearFailures(account);
 
 		SysUser user = sysUserMapper.selectById(loginUser.getUserId());
 		SysRole role = sysRoleMapper.selectById(loginUser.getRoleId());
 		if (user == null || role == null) {
 			throw new BadCredentialsException("账号或密码错误");
 		}
-		return toVo(user, role, jwtTokenService.createAccessToken(loginUser));
+		String token = jwtTokenService.createAccessToken(loginUser);
+		return toVo(user, role, token);
+	}
+
+	/**
+	 * 优先从 Redis 缓存读取登录用户，未命中则回源数据库并写入缓存，减轻 DB 压力。
+	 */
+	private LoginUser loadLoginUser(String account) {
+		AuthRedisService.CachedUser cached = authRedisService.getCachedUser(account);
+		if (cached != null) {
+			return new LoginUser(cached.getUserId(), cached.getUsername(), cached.getPasswordHash(),
+					cached.getRoleId(), cached.getRoleCode(), cached.getRoleName(), cached.isEnabled());
+		}
+
+		LoginUser loginUser;
+		try {
+			loginUser = dbUserDetailsService.loadByAccount(account);
+		} catch (UsernameNotFoundException ex) {
+			throw new BizException("账号或密码错误");
+		}
+		authRedisService.cacheUser(account, new AuthRedisService.CachedUser(
+				loginUser.getUserId(), loginUser.getUsername(), loginUser.getPassword(),
+				loginUser.getRoleId(), loginUser.getRoleCode(), loginUser.getRoleName(), loginUser.isEnabled()));
+		return loginUser;
 	}
 
 	public AuthDtos.UserVo profile(Long userId) {

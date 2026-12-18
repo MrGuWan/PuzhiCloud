@@ -6,6 +6,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.guwan.base.security.SessionAwareJwtDecoder;
+import com.guwan.base.service.AuthRedisService;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -34,11 +36,13 @@ public class JwtConfig {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties properties) {
+	JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties properties,
+			AuthRedisService authRedisService, AuthSecurityProperties authSecurityProperties) {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
 				.macAlgorithm(MacAlgorithm.HS256)
 				.build();
 		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.getIssuer()));
-		return decoder;
+		// 启用 Token 会话校验后，解码时额外检查 Redis 会话未被撤销
+		return new SessionAwareJwtDecoder(decoder, authRedisService, authSecurityProperties);
 	}
 }

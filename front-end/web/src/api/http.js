@@ -1,15 +1,29 @@
 const BASE = '/api'
 
-/** 区分网络错误与业务错误：仅网络错误才回退本地演示账号 */
+export const TOKEN_KEY = 'pzc_token'
+export const USER_KEY = 'pzc_user'
+export const EXPIRES_KEY = 'pzc_token_expires'
+
+/**
+ * status: HTTP 状态码；code: 后端业务码；network: 服务不可达（仅用于错误提示区分）
+ */
 export class RequestError extends Error {
-  constructor(message, { network = false } = {}) {
+  constructor(message, { status = 0, code = 0, network = false } = {}) {
     super(message)
+    this.status = status
+    this.code = code
     this.network = network
   }
 }
 
+export function clearLocalSession() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+  localStorage.removeItem(EXPIRES_KEY)
+}
+
 function getToken() {
-  return localStorage.getItem('pzc_token') || ''
+  return localStorage.getItem(TOKEN_KEY) || ''
 }
 
 export async function request(path, options = {}) {
@@ -24,30 +38,40 @@ export async function request(path, options = {}) {
   try {
     res = await fetch(`${BASE}${path}`, { ...options, headers })
   } catch {
-    throw new RequestError('无法连接到服务器，请检查网关是否已启动', { network: true })
+    throw new RequestError('无法连接到服务器，请检查后端服务是否已启动', { network: true })
   }
 
-  if (res.status === 401) {
-    localStorage.removeItem('pzc_token')
-    localStorage.removeItem('pzc_user')
-    throw new RequestError('登录已过期，请重新登录')
-  }
-
-  // 网关尚未实现接口时会返回 HTML 404，视为接口未就绪以回退演示账号
   const contentType = res.headers.get('content-type') || ''
-  if (!contentType.includes('application/json')) {
-    throw new RequestError('认证接口尚未就绪', { network: true })
+  const isJson = contentType.includes('application/json')
+  let json = null
+  if (isJson) {
+    try {
+      json = await res.json()
+    } catch {
+      json = null
+    }
   }
 
-  let json
-  try {
-    json = await res.json()
-  } catch {
-    throw new RequestError('认证接口尚未就绪', { network: true })
+  // 401：Token 缺失/过期，后端返回 R.fail(401, message)，需保留后端消息
+  if (res.status === 401) {
+    clearLocalSession()
+    // 通知 Pinia 同步响应式状态，避免 localStorage 已清但界面仍显示已登录
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pzc:unauthorized'))
+    }
+    throw new RequestError(json?.message || '登录已过期，请重新登录', { status: 401, code: json?.code || 401 })
+  }
+
+  // 非 JSON（网关未配路由时返回 HTML 404）：视为服务不可用
+  if (!isJson || json === null) {
+    throw new RequestError(`服务暂不可用（HTTP ${res.status}），请检查网关与后端服务`, {
+      status: res.status,
+      network: true,
+    })
   }
 
   if (json.code !== 0) {
-    throw new RequestError(json.message || '请求失败')
+    throw new RequestError(json.message || '请求失败', { status: res.status, code: json.code })
   }
   return json.data
 }

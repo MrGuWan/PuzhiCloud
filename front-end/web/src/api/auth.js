@@ -1,32 +1,40 @@
 import { http } from './http'
-import { DEMO_ACCOUNTS, findRole } from '../config/roles'
 
 /**
- * 登录：优先请求网关 /api/auth/login。
- * 后端尚未实现接口时（网络不通），使用本地演示账号，
- * 使前端可独立演示；后端就绪后无需改代码即自动走真实接口。
+ * 后端认证契约（base-service /api/auth）：
+ *   POST /login    { account, password }                             -> UserVo（含 token/tokenType/expiresIn）
+ *   POST /register { username, phone, password, realName, roleCode } -> UserVo（含 token）
+ *   GET  /me       Bearer token                                      -> UserVo（不含 token）
+ *   POST /logout   Bearer token                                      -> null
+ * 响应统一为 R：{ code, message, data }，code=0 表示成功。
+ *
+ * 所有请求严格走后端真实接口；后端不可达或业务失败时直接抛错，
+ * 不做任何本地降级，由页面展示后端返回的错误信息。
  */
-export async function login(account, password) {
-  try {
-    return await http.post('/auth/login', { account, password })
-  } catch (err) {
-    if (!err.network) throw err
 
-    const demo = DEMO_ACCOUNTS.find(
-      (item) => item.account === account.trim() && item.password === password,
-    )
-    if (!demo) {
-      throw new Error('账号或密码错误（当前为本地演示模式）')
-    }
-    const role = findRole(demo.roleCode)
-    return {
-      token: `demo-${demo.roleCode}-${Date.now()}`,
-      account: demo.account,
-      realName: demo.realName,
-      roleCode: demo.roleCode,
-      roleName: role?.name || demo.roleCode,
-      workbench: role?.workbench || '',
-      source: 'demo',
-    }
+export function login(account, password) {
+  return http.post('/auth/login', { account, password })
+}
+
+export function register(payload) {
+  return http.post('/auth/register', {
+    username: String(payload.username || '').trim(),
+    phone: String(payload.phone || '').trim(),
+    password: payload.password,
+    realName: String(payload.realName || '').trim(),
+    roleCode: payload.roleCode,
+  })
+}
+
+export function fetchProfile() {
+  return http.get('/auth/me')
+}
+
+export async function logoutRequest() {
+  // 后端 JWT 无状态，登出为预留扩展点；失败也不影响本地清除
+  try {
+    await http.post('/auth/logout')
+  } catch {
+    /* ignore */
   }
 }

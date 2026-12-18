@@ -22,8 +22,14 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const user = useUserStore()
+
+  // 有本地 token 时先向后端 /me 校验并刷新资料（仅做一次）
+  if (user.token && !user.restored) {
+    await user.restore()
+  }
+
   if (to.meta.requiresAuth && !user.isLogin) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }

@@ -25,6 +25,7 @@ $RECYCLE.BIN/
 .apt_generated/
 .springBeans
 .sts4-cache/
+.openidea/
 
 # ========================
 # Env / Secrets

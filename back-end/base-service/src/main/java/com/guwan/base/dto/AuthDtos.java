@@ -1,6 +1,7 @@
 package com.guwan.base.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 public final class AuthDtos {
@@ -14,6 +15,7 @@ public final class AuthDtos {
 		private String username;
 
 		@NotBlank(message = "手机号不能为空")
+		@Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
 		private String phone;
 
 		@NotBlank(message = "密码不能为空")
@@ -24,6 +26,9 @@ public final class AuthDtos {
 		/** FARMER / ENTERPRISE / BUYER / CONSUMER / EXPERT */
 		@NotBlank(message = "角色不能为空")
 		private String roleCode;
+
+		/** 注册验证码，puzhi.auth.captcha 开启时必填 */
+		private String code;
 	}
 
 	@Data
@@ -33,6 +38,13 @@ public final class AuthDtos {
 
 		@NotBlank(message = "密码不能为空")
 		private String password;
+	}
+
+	@Data
+	public static class SmsCodeReq {
+		@NotBlank(message = "手机号不能为空")
+		@Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+		private String phone;
 	}
 
 	@Data

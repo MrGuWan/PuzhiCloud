@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 9002
 
 spring:
   application:
@@ -9,6 +9,20 @@ spring:
     username: root
     password: your_password
     driver-class-name: com.mysql.cj.jdbc.Driver
+  # Redis 连接配置（占位，接入真实 Redis 时替换 host/password 即可）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:your_redis_password}
+      database: ${REDIS_DB:0}
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
 
 mybatis-plus:
   configuration:
@@ -23,3 +37,40 @@ puzhi:
     secret: puzhi-cloud-jwt-secret-change-me-32bytes-min
     issuer: puzhi-cloud
     expire-minutes: 120
+  # 登录/注册安全策略（Redis 增强）
+  auth:
+    # 登录失败锁定：连续失败达到阈值后临时锁定账号
+    login-fail-max: 5
+    login-lock-minutes: 15
+    # 登录用户资料缓存时长（分钟）
+    user-cache-minutes: 30
+    # 注册验证码有效期（秒）
+    sms-code-ttl-seconds: 300
+    # 验证码登录注册开关：短信服务就绪后置为 true 才会强制校验
+    captcha: false
+    # 是否启用 Token 会话校验（登出即时失效）
+    token-session: true
+    # 短信发送限流：同手机号冷却秒数 + 同 IP 每分钟上限（防短信轰炸）
+    sms-send-cooldown-seconds: 60
+    sms-ip-limit-per-minute: 10
+    # 验证码连续输错阈值与锁定时长（防暴力破解）
+    verify-max-attempts: 5
+    verify-lock-minutes: 15
+
+  # 阿里云短信服务（注册验证码）
+  # 安全：AccessKey 严禁写入配置文件明文，通过环境变量注入；占位值为空，未配置时不会真实发送短信
+  sms:
+    # 是否真实发送短信：占位阶段 false（仅生成验证码写日志），接入后置 true
+    enabled: ${SMS_ENABLED:false}
+    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
+    sign-name: ${ALIYUN_SMS_SIGN_NAME:埔芝云}
+    template-code: ${ALIYUN_SMS_TEMPLATE_CODE:}
+    region-id: ${ALIYUN_SMS_REGION_ID:cn-hangzhou}
+    endpoint: dysmsapi.aliyuncs.com
+    connect-timeout: 3000
+    read-timeout: 3000
+    # 短信模板变量名称（模板内容形如：您的验证码为 ${code}）
+    template-param-name: code
+    # 验证码明文写日志：仅占位联调可临时置 true，生产环境必须 false
+    dev-code-log: false

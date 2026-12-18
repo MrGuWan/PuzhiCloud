@@ -40,7 +40,7 @@
       </div>
     </section>
 
-    <!-- 右侧登录表单 -->
+    <!-- 右侧表单 -->
     <section class="form-side">
       <div class="mobile-logo">
         <span class="logo-mark">芝</span>
@@ -48,71 +48,94 @@
       </div>
 
       <div class="form-card">
-        <h2>欢迎回来</h2>
-        <p class="form-tip">登录埔芝云，进入您的角色工作台</p>
+        <el-tabs v-model="activeTab" class="auth-tabs">
+          <el-tab-pane label="登录" name="login">
+            <h2>欢迎回来</h2>
+            <p class="form-tip">登录埔芝云，进入您的角色工作台</p>
 
-        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="handleLogin">
-          <el-form-item label="账号" prop="account">
-            <el-input
-              v-model="form.account"
-              size="large"
-              placeholder="请输入用户名 / 手机号"
-              clearable
-              autocomplete="username"
-            >
-              <template #prefix><el-icon><User /></el-icon></template>
-            </el-input>
-          </el-form-item>
+            <el-form ref="loginRef" :model="loginForm" :rules="loginRules" label-position="top" @submit.prevent="handleLogin">
+              <el-form-item label="账号" prop="account">
+                <el-input
+                  v-model="loginForm.account"
+                  size="large"
+                  placeholder="请输入用户名 / 手机号"
+                  clearable
+                  autocomplete="username"
+                >
+                  <template #prefix><el-icon><User /></el-icon></template>
+                </el-input>
+              </el-form-item>
 
-          <el-form-item label="密码" prop="password">
-            <el-input
-              v-model="form.password"
-              size="large"
-              type="password"
-              placeholder="请输入密码"
-              show-password
-              autocomplete="current-password"
-              @keyup.enter="handleLogin"
-            >
-              <template #prefix><el-icon><Lock /></el-icon></template>
-            </el-input>
-          </el-form-item>
+              <el-form-item label="密码" prop="password">
+                <el-input
+                  v-model="loginForm.password"
+                  size="large"
+                  type="password"
+                  placeholder="请输入密码"
+                  show-password
+                  autocomplete="current-password"
+                  @keyup.enter="handleLogin"
+                >
+                  <template #prefix><el-icon><Lock /></el-icon></template>
+                </el-input>
+              </el-form-item>
 
-          <div class="form-row">
-            <el-checkbox v-model="form.remember">记住账号</el-checkbox>
-            <el-button link type="primary" @click="forgotTip">忘记密码？</el-button>
-          </div>
+              <div class="form-row">
+                <el-checkbox v-model="loginForm.remember">记住账号</el-checkbox>
+                <el-button link type="primary" @click="forgotTip">忘记密码？</el-button>
+              </div>
 
-          <el-button
-            class="submit-btn"
-            type="primary"
-            size="large"
-            :loading="loading"
-            @click="handleLogin"
-          >
-            登 录
-          </el-button>
-        </el-form>
+              <el-button class="submit-btn" type="primary" size="large" :loading="loading" @click="handleLogin">
+                登 录
+              </el-button>
+            </el-form>
+          </el-tab-pane>
 
-        <div class="demo-block">
-          <button class="demo-toggle" type="button" @click="showDemo = !showDemo">
-            <span>演示账号（点击填入）</span>
-            <el-icon :class="{ expanded: showDemo }"><ArrowDown /></el-icon>
-          </button>
-          <div v-if="showDemo" class="demo-list">
-            <button
-              v-for="item in DEMO_ACCOUNTS"
-              :key="item.account"
-              type="button"
-              class="demo-item"
-              :class="{ active: form.account === item.account }"
-              @click="useDemo(item)"
-            >
-              <b>{{ findRole(item.roleCode)?.name }}</b>
-              <small>{{ item.account }} / {{ item.password }}</small>
-            </button>
-          </div>
-        </div>
+          <el-tab-pane label="注册" name="register">
+            <h2>加入埔芝云</h2>
+            <p class="form-tip">注册后即可进入对应角色工作台</p>
+
+            <el-form ref="registerRef" :model="registerForm" :rules="registerRules" label-position="top" @submit.prevent="handleRegister">
+              <el-form-item label="用户名" prop="username">
+                <el-input v-model="registerForm.username" placeholder="用于登录的唯一账号" clearable>
+                  <template #prefix><el-icon><User /></el-icon></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="手机号" prop="phone">
+                <el-input v-model="registerForm.phone" placeholder="11 位手机号" maxlength="11" clearable>
+                  <template #prefix><el-icon><Iphone /></el-icon></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="真实姓名" prop="realName">
+                <el-input v-model="registerForm.realName" placeholder="选填" clearable />
+              </el-form-item>
+              <el-form-item label="密码" prop="password">
+                <el-input v-model="registerForm.password" type="password" placeholder="至少 6 位" show-password>
+                  <template #prefix><el-icon><Lock /></el-icon></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="确认密码" prop="confirmPassword">
+                <el-input v-model="registerForm.confirmPassword" type="password" placeholder="再次输入密码" show-password>
+                  <template #prefix><el-icon><Lock /></el-icon></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="注册角色" prop="roleCode">
+                <el-select v-model="registerForm.roleCode" placeholder="请选择角色" style="width: 100%">
+                  <el-option
+                    v-for="code in REGISTER_ROLES"
+                    :key="code"
+                    :label="findRole(code)?.name || code"
+                    :value="code"
+                  />
+                </el-select>
+              </el-form-item>
+
+              <el-button class="submit-btn" type="primary" size="large" :loading="loading" @click="handleRegister">
+                注册并登录
+              </el-button>
+            </el-form>
+          </el-tab-pane>
+        </el-tabs>
       </div>
 
       <p class="form-footer">© 2026 埔芝云 · 丰顺埔寨镇灵芝产业服务平台</p>
@@ -121,65 +144,103 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
-import { DEMO_ACCOUNTS, findRole } from '../config/roles'
+import { REGISTER_ROLES, findRole } from '../config/roles'
 
-const formRef = ref()
+const loginRef = ref()
+const registerRef = ref()
+const activeTab = ref('login')
 const loading = ref(false)
-const showDemo = ref(false)
 const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
 
 const ACCOUNT_KEY = 'pzc_last_account'
-const form = reactive({
-  account: localStorage.getItem(ACCOUNT_KEY) || 'admin',
+const loginForm = reactive({
+  account: localStorage.getItem(ACCOUNT_KEY) || '',
   password: '',
   remember: !!localStorage.getItem(ACCOUNT_KEY),
 })
+const registerForm = reactive({
+  username: '',
+  phone: '',
+  realName: '',
+  password: '',
+  confirmPassword: '',
+  roleCode: 'FARMER',
+})
 
-const rules = {
+const loginRules = {
   account: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码至少 6 位', trigger: 'blur' },
   ],
 }
+const registerRules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1\d{10}$/, message: '请输入 11 位手机号', trigger: 'blur' },
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, message: '密码至少 6 位', trigger: 'blur' },
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        if (value !== registerForm.password) callback(new Error('两次输入的密码不一致'))
+        else callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+  roleCode: [{ required: true, message: '请选择角色', trigger: 'change' }],
+}
 
-onMounted(() => {
-  const demo = DEMO_ACCOUNTS.find((item) => item.account === form.account)
-  if (demo) form.password = demo.password
-})
+function afterAuth(data, successText) {
+  if (loginForm.remember) localStorage.setItem(ACCOUNT_KEY, data.username || loginForm.account)
+  else localStorage.removeItem(ACCOUNT_KEY)
+  ElMessage.success(`${successText}，${data.realName || data.username || ''}`.trim())
+  const redirect = route.query.redirect
+  router.replace(typeof redirect === 'string' ? redirect : '/')
+}
 
 async function handleLogin() {
-  const valid = await formRef.value.validate().catch(() => false)
+  const valid = await loginRef.value.validate().catch(() => false)
   if (!valid) return
 
   loading.value = true
   try {
-    const data = await user.login(form.account, form.password)
-    if (form.remember) {
-      localStorage.setItem(ACCOUNT_KEY, form.account)
-    } else {
-      localStorage.removeItem(ACCOUNT_KEY)
-    }
-    ElMessage.success(`欢迎回来，${data.realName || data.account}`)
-    const redirect = route.query.redirect
-    router.replace(typeof redirect === 'string' ? redirect : '/')
+    const data = await user.login(loginForm.account, loginForm.password)
+    afterAuth(data, '登录成功')
   } catch (err) {
-    ElMessage.error(err.message || '登录失败')
+    ElMessage.error(err.message || '登录失败，请检查后端服务')
   } finally {
     loading.value = false
   }
 }
 
-function useDemo(item) {
-  form.account = item.account
-  form.password = item.password
-  formRef.value?.clearValidate()
+async function handleRegister() {
+  const valid = await registerRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  loading.value = true
+  try {
+    const data = await user.register(registerForm)
+    loginForm.account = data.username || registerForm.username
+    loginForm.password = registerForm.password
+    afterAuth(data, '注册成功')
+  } catch (err) {
+    ElMessage.error(err.message || '注册失败，请检查后端服务')
+  } finally {
+    loading.value = false
+  }
 }
 
 function forgotTip() {
@@ -194,8 +255,6 @@ function forgotTip() {
   grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
   background: #fff;
 }
-
-/* 品牌侧 */
 .brand {
   position: relative;
   overflow: hidden;
@@ -297,7 +356,6 @@ function forgotTip() {
   opacity: 0.55;
 }
 
-/* 表单侧 */
 .form-side {
   position: relative;
   display: flex;
@@ -312,19 +370,19 @@ function forgotTip() {
 }
 .form-card {
   width: min(420px, 100%);
-  padding: 38px 36px 30px;
+  padding: 24px 32px 28px;
   background: #fff;
   border: 1px solid var(--pzc-line);
   border-radius: 16px;
   box-shadow: 0 18px 48px rgba(20, 65, 44, 0.08);
 }
 .form-card h2 {
-  margin: 0 0 6px;
+  margin: 6px 0 6px;
   font-size: 26px;
   color: var(--pzc-ink);
 }
 .form-tip {
-  margin: 0 0 26px;
+  margin: 0 0 22px;
   font-size: 13px;
   color: var(--pzc-muted);
 }
@@ -346,62 +404,6 @@ function forgotTip() {
 .submit-btn:hover {
   background: #17583d;
   border-color: #17583d;
-}
-
-.demo-block {
-  margin-top: 22px;
-  border-top: 1px dashed var(--pzc-line);
-  padding-top: 16px;
-}
-.demo-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  color: var(--pzc-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-.demo-toggle .el-icon {
-  transition: transform 0.2s;
-}
-.demo-toggle .expanded {
-  transform: rotate(180deg);
-}
-.demo-list {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin-top: 12px;
-}
-.demo-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--pzc-line);
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.2s;
-}
-.demo-item:hover,
-.demo-item.active {
-  border-color: var(--pzc-green);
-  background: var(--pzc-green-soft);
-}
-.demo-item b {
-  font-size: 12px;
-  color: var(--pzc-ink);
-}
-.demo-item small {
-  font-size: 11px;
-  color: var(--pzc-muted);
 }
 .form-footer {
   position: absolute;

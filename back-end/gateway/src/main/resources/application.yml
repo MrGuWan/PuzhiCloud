@@ -1,6 +1,17 @@
 server:
-  port: 8080
+  port: 9001
 
 spring:
   application:
     name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # 认证：前端 /api/auth/** 转发到 base-service
+            # 控制器路径为 /api/auth/**，需原样转发，不能 StripPrefix
+            - id: base-service-auth
+              uri: http://localhost:9002
+              predicates:
+                - Path=/api/auth/**
