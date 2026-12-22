@@ -4,25 +4,16 @@ server:
 spring:
   application:
     name: base-service
-  datasource:
-    url: jdbc:mysql://localhost:3306/puzhi_cloud?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: root
-    password: your_password
-    driver-class-name: com.mysql.cj.jdbc.Driver
-  # Redis 连接配置（占位，接入真实 Redis 时替换 host/password 即可）
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:your_redis_password}
-      database: ${REDIS_DB:0}
-      timeout: 3s
-      lettuce:
-        pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 0
-          max-wait: -1ms
+  # 从 Nacos 导入公共配置（MySQL / Redis / 阿里云号码认证）
+  # dataId=common.yaml，group=PUZHI-CLOUD；连接参数见下方 spring.nacos
+  config:
+    import: nacos:common.yaml?group=PUZHI-CLOUD
+  cloud:
+    nacos:
+      config:
+        serverAddr: ${NACOS_ADDR:43.138.220.21:8848}
+      discovery:
+        server-addr: ${NACOS_ADDR:43.138.220.21:8848}
 
 mybatis-plus:
   configuration:
@@ -32,12 +23,14 @@ mybatis-plus:
       id-type: auto
 
 puzhi:
+  # JWT 令牌
   jwt:
-    # HS256 密钥，请自行替换为足够长的随机串（至少 32 字节）
-    secret: puzhi-cloud-jwt-secret-change-me-32bytes-min
+    # HS256 密钥，生产环境务必通过 JWT_SECRET 环境变量替换为至少 32 字节的随机串
+    secret: ${JWT_SECRET:puzhi-cloud-jwt-secret-change-me-32bytes-min}
     issuer: puzhi-cloud
     expire-minutes: 120
-  # 登录/注册安全策略（Redis 增强）
+
+  # 登录/注册安全策略（依赖 Redis）
   auth:
     # 登录失败锁定：连续失败达到阈值后临时锁定账号
     login-fail-max: 5
@@ -54,21 +47,3 @@ puzhi:
     # 验证码连续输错阈值与锁定时长（防暴力破解）
     verify-max-attempts: 5
     verify-lock-minutes: 15
-
-  # 阿里云号码认证服务（短信认证：验证码生成与校验由阿里云接管，免自建验证码存储）
-  # 安全：AccessKey 严禁写入配置文件明文，通过环境变量注入；占位值为空时不会真实发送/校验
-  sms:
-    # 是否真实发送短信：占位阶段 false（不发送、不校验），接入后置 true
-    enabled: ${SMS_ENABLED:false}
-    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
-    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
-    # 系统赠送的签名与模板（须配套使用），见号码认证服务控制台
-    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
-    template-code: ${ALIYUN_SMS_TEMPLATE_CODE:}
-    region-id: ${ALIYUN_SMS_REGION_ID:cn-hangzhou}
-    endpoint: dypnsapi.aliyuncs.com
-    connect-timeout: 3000
-    read-timeout: 3000
-    # 验证码有效期（分钟）与发送间隔（秒），交由阿里云接口控制
-    valid-time: 5
-    interval: 60

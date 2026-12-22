@@ -4,11 +4,15 @@ server:
 spring:
   application:
     name: industry-service
-  datasource:
-    url: jdbc:mysql://localhost:3306/puzhi_cloud?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: root
-    password: your_password
-    driver-class-name: com.mysql.cj.jdbc.Driver
+  # 从 Nacos 导入公共配置（MySQL / Redis / 阿里云号码认证）
+  config:
+    import: nacos:common.yaml?group=PUZHI-CLOUD
+  cloud:
+    nacos:
+      config:
+        serverAddr: ${NACOS_ADDR:43.138.220.21:8848}
+      discovery:
+        server-addr: ${NACOS_ADDR:43.138.220.21:8848}
 
 mybatis-plus:
   configuration:
